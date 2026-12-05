@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 
-const VITE_HASH_SUFFIX = /-[A-Za-z0-9_-]{8}\.js$/;
+const VITE_HASH_LENGTH = 8;
+const VITE_HASH_SUFFIX = new RegExp(`-[A-Za-z0-9_-]{${VITE_HASH_LENGTH}}\\.js$`);
 const JS_SUFFIX = /\.js$/;
 
 /**
@@ -8,7 +9,7 @@ const JS_SUFFIX = /\.js$/;
  * `immutable` URL.
  */
 export function rehashedName(fileName, code) {
-    const hash = createHash('sha256').update(code).digest('base64url').slice(0, 8);
+    const hash = createHash('sha256').update(code).digest('base64url').slice(0, VITE_HASH_LENGTH);
 
     return fileName.replace(VITE_HASH_SUFFIX.test(fileName) ? VITE_HASH_SUFFIX : JS_SUFFIX, `-${hash}.js`);
 }

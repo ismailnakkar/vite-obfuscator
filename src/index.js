@@ -34,7 +34,6 @@ export default function obfuscator(options = {}) {
     const {
         include = [],
         islandRoots = [],
-        optionsPreset = 'low-obfuscation',
         spareNodeModules: spareVendor = false,
         rehash = true,
         maxGzipBytes = 0,
@@ -45,7 +44,7 @@ export default function obfuscator(options = {}) {
         throw new Error('[Obfuscator] include and islandRoots are both required: with either empty the plugin obfuscates nothing and the boundary guard passes on any input.');
     }
 
-    const obfuscatorConfig = buildObfuscatorConfig({optionsPreset, overrides});
+    const obfuscatorConfig = buildObfuscatorConfig(overrides);
 
     // Set in configResolved: roots resolve against Vite's root, which `--root` moves away from cwd.
     let roots = [];
@@ -117,7 +116,7 @@ export default function obfuscator(options = {}) {
 
             if (targets.length === 0) return;
 
-            this.info(`🔒 Obfuscating ${targets.length} chunk(s) [${optionsPreset}]...`);
+            this.info(`🔒 Obfuscating ${targets.length} chunk(s) [${obfuscatorConfig.optionsPreset}]...`);
 
             // Every target first, so nothing to spare fails the build before any (slow) obfuscation.
             if (spareVendor) spareVendorCode(this, targets);

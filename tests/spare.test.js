@@ -136,8 +136,8 @@ describe('the defaults reaching the obfuscator', () => {
         vi.doUnmock('javascript-obfuscator');
     });
 
-    // A 6.x config left as it was: no Pro call (the mock has no obfuscatePro), no seed.
-    it('ignore the options 7.0 removed', async () => {
+    // The mock has no obfuscatePro, so a Pro call would fail the build.
+    it('ignore the options 7.0 and 8.0 removed', async () => {
         vi.resetModules();
 
         const configs = [];
@@ -155,6 +155,7 @@ describe('the defaults reaching the obfuscator', () => {
             plugins: [mocked({
                 islandRoots: [fixtures], include: ['entry.js'],
                 apiToken: 'token', vmObfuscation: true, vmObfuscationThreshold: 0.5, timeout: 1, version: '5.0.0', seed: 42,
+                optionsPreset: 'high-obfuscation',
             })],
         });
 
@@ -169,6 +170,35 @@ describe('the defaults reaching the obfuscator', () => {
                 selfDefending: false,
             });
         }
+
+        vi.doUnmock('javascript-obfuscator');
+    });
+
+    it('take the preset from overrides into the obfuscator and the log line', async () => {
+        vi.resetModules();
+
+        const configs = [];
+        const logs = [];
+
+        vi.doMock('javascript-obfuscator', () => ({
+            default: {obfuscate: (_code, config) => (configs.push(config), {getObfuscatedCode: () => 'var a;'})},
+        }));
+
+        const {default: mocked} = await import('../src/index.js');
+
+        await build({
+            root: fixtures,
+            logLevel: 'silent',
+            build: {
+                write: false,
+                minify: false,
+                rolldownOptions: {input: [join(fixtures, 'entry.js')], onLog: (_level, log) => logs.push(log.message)},
+            },
+            plugins: [mocked({islandRoots: [fixtures], include: ['entry.js'], overrides: {optionsPreset: 'medium-obfuscation'}})],
+        });
+
+        expect(configs.map((config) => config.optionsPreset)).toEqual(['medium-obfuscation', 'medium-obfuscation']);
+        expect(logs).toContain('🔒 Obfuscating 2 chunk(s) [medium-obfuscation]...');
 
         vi.doUnmock('javascript-obfuscator');
     });

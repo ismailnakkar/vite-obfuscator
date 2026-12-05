@@ -145,7 +145,7 @@ describe('a real build', () => {
 
         await run(['entry.js'], {include: ['entry.js']}, outDir, false, {
             sourcemap: true,
-            rolldownOptions: {input: [join(fixtures, 'entry.js')], onwarn: (w) => warnings.push(w.message)},
+            rolldownOptions: {input: [join(fixtures, 'entry.js')], onLog: (level, log) => level === 'warn' && warnings.push(log.message)},
         });
 
         expect(readdirSync(join(outDir, 'assets')).filter((f) => f.endsWith('.map'))).toEqual([]);

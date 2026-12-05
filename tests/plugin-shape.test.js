@@ -11,7 +11,6 @@ describe('the plugin', () => {
         expect(plugin.name).toBe('vite-obfuscator');
         expect(plugin.apply).toBe('build');
         expect(plugin.enforce).toBe('post');
-        // 6.x set build.rolldownOptions.output.comments to keep VM markers; 7.0 leaves Vite's config alone.
         expect(plugin).not.toHaveProperty('config');
     });
 

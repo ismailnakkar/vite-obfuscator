@@ -1,9 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {selectTargets, unmatchedIncludes} from '../src/select.js';
 
-const chunk = (fileName, {name = fileName, isEntry = false, facadeModuleId = null, imports = []} = {}) => ({
-    type: 'chunk', fileName, name, isEntry, facadeModuleId, imports, dynamicImports: [], moduleIds: [],
-});
+const chunk = (fileName, {isEntry = false, facadeModuleId = null, imports = []} = {}) => ({type: 'chunk', fileName, isEntry, facadeModuleId, imports, dynamicImports: []});
 
 describe('selectTargets', () => {
     it('selects an included entry', () => {

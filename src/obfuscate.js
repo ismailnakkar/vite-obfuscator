@@ -12,10 +12,7 @@ function parses(code) {
     }
 }
 
-/**
- * Obfuscates `code` until the output parses, at most three times: unseeded, each run draws a fresh
- * seed. Throws the last failure.
- */
+/** Retries an unparseable result: an unseeded run draws a fresh seed each time. */
 export function obfuscateUntilItParses({code, config, log}) {
     let lastError = null;
 

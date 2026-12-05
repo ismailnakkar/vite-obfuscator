@@ -43,17 +43,17 @@ entry. Add that script to `build.rolldownOptions.input` and to `include`.
 | --- | --- | --- |
 | `include` | required | Entry source paths as written in `vite.config`: not entry names, no `./`. Matched as a whole-segment suffix, so `'app.js'` matches every `app.js` entry. |
 | `islandRoots` | required | Folders of the code to protect, relative to Vite's `root`. Each must exist. |
-| `optionsPreset` | `'low-obfuscation'` | `javascript-obfuscator` preset: `'default'`, `'low-obfuscation'`, `'medium-obfuscation'` or `'high-obfuscation'`. It decides every option the plugin does not set (see below). |
-| `overrides` | `{}` | `javascript-obfuscator` options, merged last: they win over the preset and over everything the plugin sets. |
+| `overrides` | `{}` | `javascript-obfuscator` options, merged last: they win over everything the plugin sets, its preset included. |
 | `rehash` | `true` | Renames each obfuscated chunk after a hash of its new bytes. `false` for a script served at a fixed URL. |
 | `maxGzipBytes` | `0` | Fails the build when an obfuscated chunk gzips to more bytes than this. `0` is off. Each chunk's raw and gzip sizes are logged either way. |
 | `spareNodeModules` | `false` | Leaves `node_modules` code in an obfuscated chunk readable: it is public on npm, and obfuscating it only grows the bundle. Needs `build.minify: false` (a minifier drops the module comments it reads) and `/` path separators. Fails the build if it finds no `node_modules` module. |
 
 ### What the plugin sets
 
-Only what is unsafe on a page the app does not own: `target: 'browser-no-eval'`,
-`disableConsoleOutput: false`, `debugProtection: false`, `debugProtectionInterval: 0` and
-`selfDefending: false`. `overrides` can change any of them.
+`optionsPreset: 'low-obfuscation'`, which decides every option not listed here, and only what is
+unsafe on a page the app does not own: `target: 'browser-no-eval'`, `disableConsoleOutput: false`,
+`debugProtection: false`, `debugProtectionInterval: 0` and `selfDefending: false`. `overrides` can
+change any of them, for example `overrides: {optionsPreset: 'medium-obfuscation'}`.
 
 `low-obfuscation` turns `selfDefending` on, so the plugin turns it off: it and `debugProtection` break
 under automated browsers and open devtools, where a script that does analytics or bot detection must
@@ -103,13 +103,20 @@ The plugin runs only in `vite build`, so app tests need no fake or setup. This p
 
 ## Upgrading
 
+### From 7.1
+
+8.0 removes the top-level `optionsPreset` option, which only duplicated `overrides`:
+
+- Move `optionsPreset: '…'` into `overrides: {optionsPreset: '…'}`. 8.0 ignores a top-level one
+  (TypeScript reports it as an excess property) and uses `'low-obfuscation'`.
+
 ### From 7.0
 
 - An `iife` or `umd` build's obfuscated chunks now come wrapped in a function scope (see
   [Output](#output)). Remove a wrapper plugin of your own that did the same: a second wrapper is
   harmless, only redundant.
 
-### From 6.x
+### From 6.0
 
 7.0 drops the obfuscator.io Pro VM: every chunk is obfuscated locally. Per app:
 
@@ -124,10 +131,11 @@ The plugin runs only in `vite build`, so app tests need no fake or setup. This p
 - `seed: 1234` becomes `overrides: {seed: 1234}`.
 - Log and error lines lose their `[Obfuscator]` prefix, which doubled Vite's
   `[plugin vite-obfuscator]`. The `Obfuscating` and `bundled but NOT obfuscated` texts are unchanged.
-- TypeScript checks `optionsPreset` against the four presets above and `overrides` against
-  `javascript-obfuscator`'s `ObfuscatorOptions`. A Pro preset fails the build either way.
+- TypeScript checks `optionsPreset` against `'default'`, `'low-obfuscation'`, `'medium-obfuscation'`
+  and `'high-obfuscation'`, and `overrides` against `javascript-obfuscator`'s `ObfuscatorOptions`. A
+  Pro preset fails the build either way.
 
-### From 5.x
+### From 5.1
 
 6.0 lets the preset decide and gives safe defaults. To keep the old behaviour, per option:
 
@@ -146,7 +154,7 @@ The plugin runs only in `vite build`, so app tests need no fake or setup. This p
 - The VM options are unchanged and `vmObfuscation` is still opt-in; the base changes above apply to VM
   builds too.
 
-### From 4.x
+### From 4.0
 
 5.0 ignores these options (TypeScript reports them as excess properties); remove them:
 

@@ -1,10 +1,12 @@
+const DEFAULT_PRESET = 'low-obfuscation';
+
 /**
  * The preset decides; this adds only what is unsafe on a page the app does not own (no console
  * stubbing, no debugger trap, no self-defending, no eval). `overrides` win over all of it.
  */
-export function buildObfuscatorConfig({optionsPreset, overrides}) {
+export function buildObfuscatorConfig(overrides) {
     return {
-        optionsPreset,
+        optionsPreset: DEFAULT_PRESET,
         target: 'browser-no-eval',
         disableConsoleOutput: false,
         debugProtection: false,
