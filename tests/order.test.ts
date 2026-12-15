@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {dependenciesFirst} from '../src/order.js';
 
-const chunk = (fileName, imports = []) => ({fileName, imports, dynamicImports: []});
+const chunk = (fileName: string, imports: string[] = []) => ({fileName, imports, dynamicImports: []});
 
 describe('dependenciesFirst', () => {
     it('refuses chunks that import each other', () => {

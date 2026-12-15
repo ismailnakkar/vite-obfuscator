@@ -14,7 +14,7 @@ const BARE_SPAN = new RegExp(String.raw`^[\t ]*\/\/ ?${VENDOR_PATH}$[\s\S]*?(?=^
 const HAS_REGIONS = /^[\t ]*\/\/#region /m;
 
 /** Wraps each node_modules module in disable/enable comments, so the obfuscator leaves it readable. */
-export function spareNodeModules(code) {
+export function spareNodeModules(code: string): {code: string; spans: number} {
     let spans = 0;
     const spared = code.replace(HAS_REGIONS.test(code) ? REGION_SPAN : BARE_SPAN, (span) => {
         spans++;

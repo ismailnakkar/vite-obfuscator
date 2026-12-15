@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {leakedIslandModules} from '../src/guards.js';
 
-const chunk = (fileName, moduleIds) => ({type: 'chunk', fileName, moduleIds});
+const chunk = (fileName: string, moduleIds: string[]) => ({type: 'chunk', fileName, moduleIds});
 
 describe('leakedIslandModules', () => {
     it('reports an island module that ended up in a chunk nobody obfuscates', () => {

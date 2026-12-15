@@ -1,0 +1,9 @@
+{
+    "extends": "@ismailnakkar/dev-config/tsconfig.json",
+    "compilerOptions": {
+        // The tests run Vite builds on Node, as the plugin does.
+        "lib": ["ES2022"],
+        "types": ["node"]
+    },
+    "include": ["*.ts", "../vitest.config.ts", "../oxlint.config.ts"]
+}

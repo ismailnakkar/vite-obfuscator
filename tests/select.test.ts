@@ -1,7 +1,16 @@
+import type {Rolldown} from 'vite';
 import {describe, expect, it} from 'vitest';
 import {selectTargets, unmatchedIncludes} from '../src/select.js';
 
-const chunk = (fileName, {isEntry = false, facadeModuleId = null, imports = []} = {}) => ({type: 'chunk', fileName, isEntry, facadeModuleId, imports, dynamicImports: []});
+interface ChunkShape {
+    isEntry?: boolean;
+    facadeModuleId?: string | null;
+    imports?: string[];
+}
+
+/** A chunk as far as selection can tell. */
+const chunk = (fileName: string, {isEntry = false, facadeModuleId = null, imports = []}: ChunkShape = {}) =>
+    ({type: 'chunk', fileName, isEntry, facadeModuleId, imports, dynamicImports: []}) as unknown as Rolldown.OutputChunk;
 
 describe('selectTargets', () => {
     it('selects an included entry', () => {
@@ -20,7 +29,9 @@ describe('selectTargets', () => {
         };
 
         const names = selectTargets(bundle, ['resources/js/links/first.ts', 'resources/js/links/last.ts'])
-            .map((c) => c.fileName).sort();
+            .map((c) => c.fileName);
+
+        names.sort();
 
         expect(names).toEqual(['a.js', 'b.js', 'shared.js']);
     });
@@ -47,7 +58,7 @@ describe('selectTargets', () => {
 
     it('ignores assets and unreached chunks', () => {
         const bundle = {
-            'style.css': {type: 'asset', fileName: 'style.css'},
+            'style.css': {type: 'asset', fileName: 'style.css'} as Rolldown.OutputAsset,
             'orphan.js': chunk('orphan.js'),
         };
 

@@ -1,9 +1,16 @@
 import {parse} from 'acorn';
 import JavaScriptObfuscator from 'javascript-obfuscator';
+import type {ObfuscatorOptions as JavaScriptObfuscatorOptions} from 'javascript-obfuscator';
 
 const MAX_ATTEMPTS = 3;
 
-function parses(code) {
+interface Obfuscation {
+    code: string;
+    config: JavaScriptObfuscatorOptions;
+    log: (message: string) => void;
+}
+
+function parses(code: string): boolean {
     try {
         parse(code, {ecmaVersion: 'latest', sourceType: 'module'});
         return true;
@@ -13,8 +20,8 @@ function parses(code) {
 }
 
 /** Retries an unparseable result: an unseeded run draws a fresh seed each time. */
-export function obfuscateUntilItParses({code, config, log}) {
-    let lastError = null;
+export function obfuscateUntilItParses({code, config, log}: Obfuscation): string {
+    let lastError: Error | null = null;
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
         try {

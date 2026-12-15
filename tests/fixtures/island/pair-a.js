@@ -1,3 +1,3 @@
 import {shared} from './shared.js';
 
-console.log('a', shared());
+globalThis.pairA = shared();

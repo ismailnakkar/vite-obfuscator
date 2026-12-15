@@ -1,6 +1,8 @@
 import {existsSync, realpathSync} from 'node:fs';
 import path from 'node:path';
 import {gzipSync} from 'node:zlib';
+import type {ObfuscatorOptions as JavaScriptObfuscatorOptions} from 'javascript-obfuscator';
+import type {Plugin, Rolldown} from 'vite';
 import {buildObfuscatorConfig} from './config.js';
 import {leakedIslandModules} from './guards.js';
 import {manifestFiles, repointAssets} from './manifest.js';
@@ -14,7 +16,24 @@ import {spareNodeModules} from './spare.js';
 
 const PLUGIN_NAME = 'vite-obfuscator';
 
-function formatSize(bytes) {
+export interface ObfuscatorOptions {
+    /** Entry SOURCE paths, as written in vite.config — not entry names, and no `./` prefix. */
+    include: readonly string[];
+    /** Directories of the code to protect, relative to Vite's root. */
+    islandRoots: readonly string[];
+    /** Leaves node_modules code readable and fails the build if none is found. Default false; needs an unminified chunk. */
+    spareNodeModules?: boolean;
+    /** Default true. False for a script served at a fixed URL, whose name cannot be content-addressed. */
+    rehash?: boolean;
+    /** Fails the build when an obfuscated chunk gzips to more bytes than this. 0 is off. */
+    maxGzipBytes?: number;
+    /** `javascript-obfuscator` options, merged last over the plugin's own, its 'low-obfuscation' preset included. A non-zero `seed` here makes rebuilds byte-identical. */
+    overrides?: JavaScriptObfuscatorOptions;
+}
+
+type BuildLog = Pick<Rolldown.PluginContext, 'error' | 'warn' | 'info'>;
+
+function formatSize(bytes: number): string {
     return bytes >= 1e6 ? `${+(bytes / 1e6).toFixed(2)} MB` : `${+(bytes / 1e3).toFixed(1)} KB`;
 }
 
@@ -22,7 +41,7 @@ function formatSize(bytes) {
  * Repoints imports at renamed dependencies, before obfuscation: after it, a static specifier is
  * hex-escaped and a dynamic one sits in the string array.
  */
-function repointImports(code, renames) {
+function repointImports(code: string, renames: ReadonlyMap<string, string>): string {
     for (const [from, to] of renames) {
         code = code.replaceAll(path.basename(from), path.basename(to));
     }
@@ -30,7 +49,21 @@ function repointImports(code, renames) {
     return code;
 }
 
-export default function obfuscator(options = {}) {
+function spareVendorCode(context: BuildLog, targets: readonly Rolldown.OutputChunk[]): void {
+    let spared = 0;
+
+    for (const chunk of targets) {
+        const result = spareNodeModules(chunk.code);
+
+        chunk.code = result.code;
+        spared += result.spans;
+    }
+
+    if (spared === 0) context.error(NOTHING_SPARED_MESSAGE);
+}
+
+export default function obfuscator(options: ObfuscatorOptions): Plugin {
+    // A vite.config.js is not type-checked, so an empty or missing options object still reaches the guard below.
     const {
         include = [],
         islandRoots = [],
@@ -38,7 +71,7 @@ export default function obfuscator(options = {}) {
         rehash = true,
         maxGzipBytes = 0,
         overrides = {},
-    } = options;
+    }: Partial<ObfuscatorOptions> = options ?? {};
 
     if (include.length === 0 || islandRoots.length === 0) {
         throw new Error('[Obfuscator] include and islandRoots are both required: with either empty the plugin obfuscates nothing and the boundary guard passes on any input.');
@@ -47,30 +80,17 @@ export default function obfuscator(options = {}) {
     const obfuscatorConfig = buildObfuscatorConfig(overrides);
 
     // Set in configResolved: roots resolve against Vite's root, which `--root` moves away from cwd.
-    let roots = [];
+    let roots: string[] = [];
 
-    function spareVendorCode(context, targets) {
-        let spared = 0;
-
-        for (const chunk of targets) {
-            const result = spareNodeModules(chunk.code);
-
-            chunk.code = result.code;
-            spared += result.spans;
-        }
-
-        if (spared === 0) context.error(NOTHING_SPARED_MESSAGE);
-    }
-
-    function obfuscate(context, fileName, code) {
+    function obfuscate(context: BuildLog, fileName: string, code: string): string {
         try {
             return obfuscateUntilItParses({code, config: obfuscatorConfig, log: (message) => context.warn(`${fileName}: ${message}`)});
         } catch (error) {
-            context.error(`${fileName} ${error.message}`);
+            context.error(`${fileName} ${error instanceof Error ? error.message : String(error)}`);
         }
     }
 
-    function checkSize(context, fileName, before, after) {
+    function checkSize(context: BuildLog, fileName: string, before: string, after: string): void {
         const gzipBytes = gzipSync(after).length;
 
         context.info(`${fileName} ${formatSize(Buffer.byteLength(before))} -> ${formatSize(Buffer.byteLength(after))} (gzip ${formatSize(gzipSync(before).length)} -> ${formatSize(gzipBytes)})`);
@@ -121,8 +141,8 @@ export default function obfuscator(options = {}) {
             // Every target first, so nothing to spare fails the build before any (slow) obfuscation.
             if (spareVendor) spareVendorCode(this, targets);
 
-            const renames = new Map();
-            const renamed = (fileName) => renames.get(fileName) ?? fileName;
+            const renames = new Map<string, string>();
+            const renamed = (fileName: string): string => renames.get(fileName) ?? fileName;
             let droppedMaps = 0;
 
             for (const chunk of dependenciesFirst(targets)) {

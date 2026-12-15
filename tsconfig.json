@@ -1,0 +1,8 @@
+{
+    "extends": "@ismailnakkar/dev-config/tsconfig.library.json",
+    "compilerOptions": {
+        // A Vite build plugin: it runs in Node, never in a page, so no DOM and Node's own types.
+        "lib": ["ES2022"],
+        "types": ["node"]
+    }
+}

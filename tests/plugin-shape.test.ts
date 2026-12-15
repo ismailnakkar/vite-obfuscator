@@ -1,8 +1,16 @@
 import {join} from 'node:path';
 import {describe, expect, it} from 'vitest';
-import obfuscator from '../src/index.js';
+import obfuscator, {type ObfuscatorOptions} from '../src/index.js';
 
 const base = {include: ['resources/js/a.js'], islandRoots: ['src']};
+
+/** The hooks as these tests call them: Vite's own types allow an object hook, which this plugin's are not. */
+interface CallableHooks {
+    configResolved(config: {root: string}): void;
+    buildStart(this: {error(message: string): void}): void;
+}
+
+const hooksOf = (options: ObfuscatorOptions) => obfuscator(options) as unknown as CallableHooks;
 
 describe('the plugin', () => {
     it('is a post-enforced build plugin', () => {
@@ -20,12 +28,13 @@ describe('the plugin', () => {
 
         expect(() => obfuscator({...base, include: []})).toThrow(refusal);
         expect(() => obfuscator({...base, islandRoots: []})).toThrow(refusal);
-        expect(() => obfuscator({})).toThrow(refusal);
+        // As an unchecked vite.config.js can pass it.
+        expect(() => obfuscator({} as ObfuscatorOptions)).toThrow(refusal);
     });
 
     it('refuses a root that is not on disk', () => {
-        const plugin = obfuscator({...base, islandRoots: ['src', 'no/such/dir']});
-        const errors = [];
+        const plugin = hooksOf({...base, islandRoots: ['src', 'no/such/dir']});
+        const errors: string[] = [];
 
         plugin.configResolved({root: process.cwd()});
         plugin.buildStart.call({error: (m) => errors.push(m)});
@@ -37,10 +46,10 @@ describe('the plugin', () => {
     });
 
     it('resolves islandRoots against Vite\'s root, not the working directory', () => {
-        const plugin = obfuscator({...base, islandRoots: ['index.js']});
-        const errors = [];
+        const plugin = hooksOf({...base, islandRoots: ['index.ts']});
+        const errors: string[] = [];
 
-        // 'index.js' exists under src/, so this passes only if config.root was honoured.
+        // 'index.ts' exists under src/, so this passes only if config.root was honoured.
         plugin.configResolved({root: join(process.cwd(), 'src')});
         plugin.buildStart.call({error: (m) => errors.push(m)});
 

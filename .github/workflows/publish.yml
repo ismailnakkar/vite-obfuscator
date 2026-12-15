@@ -1,0 +1,14 @@
+name: publish
+
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+jobs:
+  publish:
+    permissions:
+      contents: read
+      id-token: write
+    uses: ismailnakkar/dev-config/.github/workflows/npm-publish.yml@v0.3.0

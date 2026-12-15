@@ -1,8 +1,9 @@
 import {mkdirSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {build} from 'vite';
+import type {ObfuscatorOptions as JavaScriptObfuscatorOptions} from 'javascript-obfuscator';
+import {build, type Rolldown} from 'vite';
 import {afterAll, describe, expect, it, vi} from 'vitest';
-import obfuscator from '../src/index.js';
+import obfuscator, {type ObfuscatorOptions} from '../src/index.js';
 import {spareNodeModules} from '../src/spare.js';
 
 const fixtures = join(import.meta.dirname, 'fixtures', 'island');
@@ -54,21 +55,21 @@ describe('spareNodeModules()', () => {
     });
 });
 
-async function buildApp(options, minify = false) {
+async function buildApp(options: Partial<ObfuscatorOptions>, minify = false): Promise<string> {
     mkdirSync(join(app, 'node_modules', 'vendorpkg'), {recursive: true});
     writeFileSync(join(app, 'node_modules', 'vendorpkg', 'index.js'),
         "export function vendorFn() { const vendorLocalName = 'VENDOR_LITERAL'; return vendorLocalName + Math.random(); }\n");
     writeFileSync(join(app, 'entry.js'),
         "import {vendorFn} from 'vendorpkg';\nfunction appFn() { const appLocalName = 'APP_LITERAL'; return appLocalName + vendorFn(); }\nconsole.log(appFn());\n");
 
-    const {output} = await build({
+    const {output} = await (build({
         root: app,
         logLevel: 'silent',
         build: {write: false, minify, rolldownOptions: {input: [join(app, 'entry.js')]}},
         plugins: [obfuscator({islandRoots: [app], include: ['entry.js'], rehash: false, ...options})],
-    });
+    }) as Promise<Rolldown.RolldownOutput>);
 
-    return output.find((o) => o.type === 'chunk').code;
+    return output[0].code;
 }
 
 describe('spareNodeModules in a build', () => {
@@ -109,10 +110,10 @@ describe('the defaults reaching the obfuscator', () => {
     it('are the low preset, browser-no-eval and no anti-debugging', async () => {
         vi.resetModules();
 
-        const configs = [];
+        const configs: JavaScriptObfuscatorOptions[] = [];
 
         vi.doMock('javascript-obfuscator', () => ({
-            default: {obfuscate: (_code, config) => (configs.push(config), {getObfuscatedCode: () => 'var a;'})},
+            default: {obfuscate: (_code: string, config: JavaScriptObfuscatorOptions) => (configs.push(config), {getObfuscatedCode: () => 'var a;'})},
         }));
 
         const {default: mocked} = await import('../src/index.js');
@@ -140,10 +141,10 @@ describe('the defaults reaching the obfuscator', () => {
     it('ignore the options 7.0 and 8.0 removed', async () => {
         vi.resetModules();
 
-        const configs = [];
+        const configs: JavaScriptObfuscatorOptions[] = [];
 
         vi.doMock('javascript-obfuscator', () => ({
-            default: {obfuscate: (_code, config) => (configs.push(config), {getObfuscatedCode: () => 'var a;'})},
+            default: {obfuscate: (_code: string, config: JavaScriptObfuscatorOptions) => (configs.push(config), {getObfuscatedCode: () => 'var a;'})},
         }));
 
         const {default: mocked} = await import('../src/index.js');
@@ -152,11 +153,12 @@ describe('the defaults reaching the obfuscator', () => {
             root: fixtures,
             logLevel: 'silent',
             build: {write: false, minify: false, rolldownOptions: {input: [join(fixtures, 'entry.js')]}},
+            // As an unchecked vite.config.js can still pass them.
             plugins: [mocked({
                 islandRoots: [fixtures], include: ['entry.js'],
                 apiToken: 'token', vmObfuscation: true, vmObfuscationThreshold: 0.5, timeout: 1, version: '5.0.0', seed: 42,
                 optionsPreset: 'high-obfuscation',
-            })],
+            } as ObfuscatorOptions)],
         });
 
         expect(configs).toHaveLength(2);
@@ -177,11 +179,11 @@ describe('the defaults reaching the obfuscator', () => {
     it('take the preset from overrides into the obfuscator and the log line', async () => {
         vi.resetModules();
 
-        const configs = [];
-        const logs = [];
+        const configs: JavaScriptObfuscatorOptions[] = [];
+        const logs: string[] = [];
 
         vi.doMock('javascript-obfuscator', () => ({
-            default: {obfuscate: (_code, config) => (configs.push(config), {getObfuscatedCode: () => 'var a;'})},
+            default: {obfuscate: (_code: string, config: JavaScriptObfuscatorOptions) => (configs.push(config), {getObfuscatedCode: () => 'var a;'})},
         }));
 
         const {default: mocked} = await import('../src/index.js');

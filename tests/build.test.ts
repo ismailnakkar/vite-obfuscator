@@ -4,13 +4,13 @@ import {spawnSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import vm from 'node:vm';
 import {gzipSync} from 'node:zlib';
-import {build, createBuilder} from 'vite';
+import {build, createBuilder, type BuildEnvironmentOptions, type InlineConfig, type Rolldown} from 'vite';
 import {afterAll, describe, expect, it, vi} from 'vitest';
-import obfuscator from '../src/index.js';
+import obfuscator, {type ObfuscatorOptions} from '../src/index.js';
 
 const fixtures = join(import.meta.dirname, 'fixtures', 'island');
 const repoRoot = join(import.meta.dirname, '..');
-const tmp = (name) => join(repoRoot, `.tmp-${name}`);
+const tmp = (name: string): string => join(repoRoot, `.tmp-${name}`);
 
 // Swept by prefix, so a new .tmp-* build directory cannot be missed.
 afterAll(() => {
@@ -19,7 +19,16 @@ afterAll(() => {
     }
 });
 
-const run = (inputs, options, outDir, minify = false, extra = {}) => build({
+/** Vite's build() also types a watcher and a multi-output build; these builds are neither. */
+const built = (config: InlineConfig) => build(config) as Promise<Rolldown.RolldownOutput>;
+
+const run = (
+    inputs: string[],
+    options: Omit<ObfuscatorOptions, 'islandRoots'>,
+    outDir: string,
+    minify = false,
+    extra: BuildEnvironmentOptions = {},
+) => built({
     root: fixtures,
     logLevel: 'silent',
     build: {
@@ -34,7 +43,7 @@ const run = (inputs, options, outDir, minify = false, extra = {}) => build({
 });
 
 /** Vite's own name for entry.js, built as the plugin builds it minus obfuscation. */
-const plainEntryName = async (outDir) => {
+const plainEntryName = async (outDir: string) => {
     await build({
         root: fixtures,
         logLevel: 'silent',
@@ -49,14 +58,35 @@ const plainEntryName = async (outDir) => {
     return readdirSync(join(outDir, 'assets')).find((f) => f.startsWith('entry-'));
 };
 
-const chunkNamed = (output, prefix) => output.find((o) => o.fileName.startsWith(`assets/${prefix}-`));
+const chunkNamed = (output: Rolldown.RolldownOutput['output'], prefix: string) =>
+    output.find((o): o is Rolldown.OutputChunk => o.type === 'chunk' && o.fileName.startsWith(`assets/${prefix}-`));
+
+/** The first file in `files` named with `prefix`, or the test fails here. */
+const fileNamed = (files: string[], prefix: string): string => {
+    const file = files.find((f) => f.startsWith(prefix));
+
+    expect(file, `no file starting ${prefix}`).toBeDefined();
+
+    return file as string;
+};
+
+/** The first capture of `pattern` in `text`, or the test fails here. */
+const captured = (text: string, pattern: RegExp): string => {
+    const match = pattern.exec(text)?.[1];
+
+    expect(match, `${pattern} matched nothing`).toBeDefined();
+
+    return match as string;
+};
+
+type ManifestEntries = Record<string, {file: string}>;
 
 /**
  * Imports a built chunk in a child node process and returns each specifier that did not resolve,
  * static (the load rejects) or dynamic (an unhandled rejection). A child, because vitest resolves a
  * nested `import()` against the project root; stdout.write, because disableConsoleOutput stubs console.
  */
-const unresolvedImportsIn = (file) => {
+const unresolvedImportsIn = (file: string): string[] => {
     const probe = `
         globalThis.window = {dispatchEvent() {}, addEventListener() {}};
         globalThis.document = {
@@ -76,7 +106,7 @@ const unresolvedImportsIn = (file) => {
 
     const {stdout, stderr} = spawnSync(process.execPath, ['--input-type=module', '-e', probe], {encoding: 'utf8'});
 
-    return [...(stdout + stderr).matchAll(/^UNRESOLVED (.*)$/gm)].map((m) => m[1]);
+    return [...(stdout + stderr).matchAll(/^UNRESOLVED (.*)$/gm)].map((m) => m[1] ?? '');
 };
 
 describe('a renamed chunk', () => {
@@ -86,7 +116,7 @@ describe('a renamed chunk', () => {
         await run(['entry.js'], {include: ['entry.js']}, outDir);
 
         const assets = join(outDir, 'assets');
-        const entryFile = readdirSync(assets).find((f) => f.startsWith('entry-'));
+        const entryFile = fileNamed(readdirSync(assets), 'entry-');
 
         expect(unresolvedImportsIn(join(assets, entryFile))).toEqual([]);
     });
@@ -100,9 +130,9 @@ describe('a renamed chunk', () => {
         const files = readdirSync(assets);
 
         expect(files.some((f) => f.startsWith('shared-'))).toBe(true);
-        expect(chunkNamed(output, 'pair-a').imports).toEqual([chunkNamed(output, 'shared').fileName]);
-        expect(unresolvedImportsIn(join(assets, files.find((f) => f.startsWith('pair-a-'))))).toEqual([]);
-        expect(unresolvedImportsIn(join(assets, files.find((f) => f.startsWith('pair-b-'))))).toEqual([]);
+        expect(chunkNamed(output, 'pair-a')?.imports).toEqual([chunkNamed(output, 'shared')?.fileName]);
+        expect(unresolvedImportsIn(join(assets, fileNamed(files, 'pair-a-')))).toEqual([]);
+        expect(unresolvedImportsIn(join(assets, fileNamed(files, 'pair-b-')))).toEqual([]);
     });
 });
 
@@ -115,14 +145,14 @@ describe('a real build', () => {
 
         const assets = join(outDir, 'assets');
         const files = readdirSync(assets);
-        const entryFile = files.find((f) => f.startsWith('entry-'));
+        const entryFile = fileNamed(files, 'entry-');
         const code = readFileSync(join(assets, entryFile), 'utf8');
 
         // Only the renamed file is written, no readable twin.
         expect(files.filter((f) => /^entry-.*\.js$/.test(f))).toHaveLength(1);
         expect(files.filter((f) => /^lazy-.*\.js$/.test(f))).toHaveLength(1);
 
-        expect(chunkNamed(output, 'entry').dynamicImports).toEqual([chunkNamed(output, 'lazy').fileName]);
+        expect(chunkNamed(output, 'entry')?.dynamicImports).toEqual([chunkNamed(output, 'lazy')?.fileName]);
 
         // Fails if rehashedName is a no-op.
         expect(entryFile).not.toBe(plainName);
@@ -131,17 +161,17 @@ describe('a real build', () => {
         expect(code).not.toContain('javascript-obfuscator:vm');
         expect(code).toMatch(/_0x[0-9a-f]+/);
 
-        const manifest = JSON.parse(readFileSync(join(outDir, '.vite', 'manifest.json'), 'utf8'));
+        const manifest = JSON.parse(readFileSync(join(outDir, '.vite', 'manifest.json'), 'utf8')) as ManifestEntries;
         const listed = Object.values(manifest).map((e) => e.file);
 
         expect(listed).toContain(join('assets', entryFile));
-        expect(existsSync(join(outDir, listed.find((f) => f.includes('entry-'))))).toBe(true);
+        expect(existsSync(join(outDir, fileNamed(listed, 'assets/entry-')))).toBe(true);
     });
 
     it('drops the sourcemap of every obfuscated chunk', async () => {
         const outDir = tmp('sourcemap');
 
-        const warnings = [];
+        const warnings: string[] = [];
 
         await run(['entry.js'], {include: ['entry.js']}, outDir, false, {
             sourcemap: true,
@@ -160,7 +190,7 @@ describe('a real build', () => {
 
         await run(['index.html'], {include: ['index.html']}, outDir);
 
-        const src = readFileSync(join(outDir, 'index.html'), 'utf8').match(/<script[^>]* src="\/([^"]+)"/)[1];
+        const src = captured(readFileSync(join(outDir, 'index.html'), 'utf8'), /<script[^>]* src="\/([^"]+)"/);
 
         expect(readFileSync(join(outDir, src), 'utf8')).toMatch(/_0x[0-9a-f]+/);
     });
@@ -176,7 +206,7 @@ describe('a real build', () => {
         await run([...pages, 'entry.js'], {include: ['entry.js']}, outDir);
 
         for (const page of pages) {
-            const src = readFileSync(join(outDir, page), 'utf8').match(/<script[^>]* src="\/(assets\/entry-[^"]+)"/)[1];
+            const src = captured(readFileSync(join(outDir, page), 'utf8'), /<script[^>]* src="\/(assets\/entry-[^"]+)"/);
 
             expect(readFileSync(join(outDir, src), 'utf8')).toMatch(/_0x[0-9a-f]+/);
         }
@@ -188,7 +218,8 @@ describe('a real build', () => {
 
         await run(['index.html'], {include: ['index.html']}, outDir, false, {chunkImportMap: true});
 
-        const files = Object.values(JSON.parse(readFileSync(join(outDir, 'importmap.json'), 'utf8')).imports);
+        const importMap = JSON.parse(readFileSync(join(outDir, 'importmap.json'), 'utf8')) as {imports: Record<string, string>};
+        const files = Object.values(importMap.imports);
 
         expect(files.length).toBeGreaterThan(0);
         for (const file of files) expect(existsSync(join(outDir, file))).toBe(true);
@@ -199,8 +230,10 @@ describe('a real build', () => {
 
         await run(['entry.js'], {include: ['entry.js']}, outDir, false, {manifest: 'assets-manifest.json', ssrManifest: 'ssr.json'});
 
-        const listed = Object.values(JSON.parse(readFileSync(join(outDir, 'assets-manifest.json'), 'utf8'))).map((e) => e.file);
-        const ssrListed = Object.values(JSON.parse(readFileSync(join(outDir, 'ssr.json'), 'utf8'))).flat();
+        const manifest = JSON.parse(readFileSync(join(outDir, 'assets-manifest.json'), 'utf8')) as ManifestEntries;
+        const ssrManifest = JSON.parse(readFileSync(join(outDir, 'ssr.json'), 'utf8')) as Record<string, string[]>;
+        const listed = Object.values(manifest).map((e) => e.file);
+        const ssrListed = Object.values(ssrManifest).flat();
 
         expect(listed).toHaveLength(2);
         expect(ssrListed.length).toBeGreaterThan(0);
@@ -219,9 +252,10 @@ describe('a real build', () => {
             plugins: [obfuscator({islandRoots: [fixtures], include: ['entry.js']})],
         });
 
-        await builder.build(builder.environments.client);
+        await builder.build(builder.environments.client!);
 
-        const listed = Object.values(JSON.parse(readFileSync(join(outDir, 'env-manifest.json'), 'utf8'))).map((e) => e.file);
+        const manifest = JSON.parse(readFileSync(join(outDir, 'env-manifest.json'), 'utf8')) as ManifestEntries;
+        const listed = Object.values(manifest).map((e) => e.file);
 
         expect(listed).toHaveLength(2);
         for (const file of listed) expect(existsSync(join(outDir, file))).toBe(true);
@@ -263,51 +297,57 @@ describe('a real build', () => {
     });
 });
 
+const buildClassic = async (output: Rolldown.OutputOptions) => {
+    const {output: [chunk]} = await built({
+        root: fixtures,
+        logLevel: 'silent',
+        build: {
+            write: false,
+            minify: false,
+            // Strict, as a library build keeps the entry's exports.
+            rolldownOptions: {input: join(fixtures, 'classic.js'), preserveEntrySignatures: 'strict', output},
+        },
+        plugins: [obfuscator({islandRoots: [fixtures], include: ['classic.js']})],
+    });
+
+    return chunk.code;
+};
+
+// A classic script's top-level declarations become properties of its global, as on window.
+const globalsAfterRunning = (code: string): Record<string, unknown> => {
+    const context = vm.createContext({});
+
+    vm.runInContext(code, context);
+
+    return context;
+};
+
 describe('a classic script', () => {
-    const buildClassic = async (output) => {
-        const {output: [chunk]} = await build({
-            root: fixtures,
-            logLevel: 'silent',
-            build: {
-                write: false,
-                minify: false,
-                // Strict, as a library build keeps the entry's exports.
-                rolldownOptions: {input: join(fixtures, 'classic.js'), preserveEntrySignatures: 'strict', output},
-            },
-            plugins: [obfuscator({islandRoots: [fixtures], include: ['classic.js']})],
-        });
-
-        return chunk.code;
-    };
-
-    // A classic script's top-level declarations become properties of its global, as on window.
-    const globalsAfterRunning = (code) => {
-        const context = vm.createContext({});
-
-        vm.runInContext(code, context);
-
-        return context;
-    };
-
     it('keeps the obfuscator\'s helpers out of the global scope of an IIFE', async () => {
         const context = globalsAfterRunning(await buildClassic({format: 'iife'}));
 
         expect(Object.keys(context)).toEqual(['ran']);
-        expect(context.ran).toBe('helped');
+        expect(context['ran']).toBe('helped');
     });
 
     it('keeps a named IIFE\'s exports global, and only them', async () => {
         const context = globalsAfterRunning(await buildClassic({format: 'iife', name: 'Classic'}));
 
-        expect(Object.keys(context).sort()).toEqual(['Classic', 'ran']);
-        expect(context.Classic.result).toBe('helped');
+        const globals = Object.keys(context);
+
+        globals.sort();
+        expect(globals).toEqual(['Classic', 'ran']);
+        expect((context['Classic'] as {result: unknown}).result).toBe('helped');
     });
 
     it('keeps the obfuscator\'s helpers out of the global scope of a UMD build', async () => {
         const context = globalsAfterRunning(await buildClassic({format: 'umd', name: 'Classic'}));
 
-        expect(Object.keys(context).sort()).toEqual(['Classic', 'ran']);
-        expect(context.Classic.result).toBe('helped');
+        const globals = Object.keys(context);
+
+        globals.sort();
+        expect(globals).toEqual(['Classic', 'ran']);
+        expect((context['Classic'] as {result: unknown}).result).toBe('helped');
     });
 });
 
@@ -319,25 +359,25 @@ describe('rehash: false', () => {
         await run(['entry.js'], {include: ['entry.js'], rehash: false}, outDir);
 
         const assets = join(outDir, 'assets');
-        const entryFile = readdirSync(assets).find((f) => f.startsWith('entry-'));
+        const entryFile = fileNamed(readdirSync(assets), 'entry-');
 
         expect(entryFile).toBe(plainName);
         expect(readFileSync(join(assets, entryFile), 'utf8')).toMatch(/_0x[0-9a-f]+/);
     });
 });
 
+const kb = (bytes: number): string => `${+(bytes / 1e3).toFixed(1)} KB`;
+
+const logInto = (logs: string[]): BuildEnvironmentOptions => ({
+    rolldownOptions: {input: [join(fixtures, 'entry.js')], onLog: (_level, log) => logs.push(log.message)},
+});
+
 describe('the size report', () => {
-    const kb = (bytes) => `${+(bytes / 1e3).toFixed(1)} KB`;
-
-    const logInto = (logs) => ({
-        rolldownOptions: {input: [join(fixtures, 'entry.js')], onLog: (_level, log) => logs.push(log.message)},
-    });
-
     it('logs raw and gzip size for each obfuscated chunk', async () => {
-        const logs = [];
-        const readable = new Map();
+        const logs: string[] = [];
+        const readable = new Map<string, string>();
 
-        const {output} = await build({
+        const {output} = await built({
             root: fixtures,
             logLevel: 'silent',
             build: {outDir: tmp('size'), emptyOutDir: true, minify: false, ...logInto(logs)},
@@ -346,7 +386,9 @@ describe('the size report', () => {
                 {
                     name: 'keep-readable',
                     generateBundle: {order: 'post', handler(_options, bundle) {
-                        for (const {fileName, code} of Object.values(bundle)) readable.set(fileName, code);
+                        for (const chunk of Object.values(bundle)) {
+                            if (chunk.type === 'chunk') readable.set(chunk.fileName, chunk.code);
+                        }
                     }},
                 },
                 obfuscator({islandRoots: [fixtures], include: ['entry.js'], rehash: false}),
@@ -359,7 +401,7 @@ describe('the size report', () => {
         expect(logs).toContain('🔒 Obfuscating 2 chunk(s) [low-obfuscation]...');
 
         for (const {fileName, code} of chunks) {
-            const before = readable.get(fileName);
+            const before = readable.get(fileName) ?? '';
 
             expect(logs).toContain(
                 `${fileName} ${kb(Buffer.byteLength(before))} -> ${kb(Buffer.byteLength(code))}`
@@ -385,7 +427,7 @@ describe('the size report', () => {
     });
 
     it('does not check size when maxGzipBytes is 0', async () => {
-        const logs = [];
+        const logs: string[] = [];
 
         await expect(
             run(['entry.js'], {include: ['entry.js'], maxGzipBytes: 0}, tmp('budget-off'), false, logInto(logs)),
@@ -402,7 +444,7 @@ describe('the size report', () => {
         }));
 
         const {default: mocked} = await import('../src/index.js');
-        const logs = [];
+        const logs: string[] = [];
 
         await build({
             root: fixtures,

@@ -1,6 +1,6 @@
 /** Build-failure texts long enough to need a cause and a fix spelled out. */
 
-export function leakedMessage(leaked, unmatched, islandRoots) {
+export function leakedMessage(leaked: readonly string[], unmatched: readonly string[], islandRoots: readonly string[]): string {
     return `${leaked.length} module(s) under ${islandRoots.join(', ')} are bundled but NOT obfuscated:\n`
         + leaked.map((id) => `    ${id}`).join('\n') + '\n\n'
         + 'A chunk is obfuscated only when EVERY entry that reaches it is an included entry.\n'
@@ -15,6 +15,6 @@ export function leakedMessage(leaked, unmatched, islandRoots) {
             : 'Something outside the island now imports one of these, so its chunk is shared and was spared.');
 }
 
-export const NOTHING_SPARED_MESSAGE = 'spareNodeModules is on but no node_modules module was found in any obfuscated chunk.\n'
+export const NOTHING_SPARED_MESSAGE: string = 'spareNodeModules is on but no node_modules module was found in any obfuscated chunk.\n'
     + 'Rolldown marks module boundaries with comments, which a minified chunk loses: set build.minify to false,\n'
     + 'or set spareNodeModules to false if the chunks bundle no node_modules code.';

@@ -1,11 +1,15 @@
-/** Targets with every chunk they import before them, so a chunk is renamed before its importers are read. */
-export function dependenciesFirst(targets) {
-    const byFileName = new Map(targets.map((chunk) => [chunk.fileName, chunk]));
-    const ordered = [];
-    const done = new Set();
-    const visiting = new Set();
+import type {Rolldown} from 'vite';
 
-    const visit = (chunk) => {
+type ChunkImports = Pick<Rolldown.OutputChunk, 'fileName' | 'imports' | 'dynamicImports'>;
+
+/** Targets with every chunk they import before them, so a chunk is renamed before its importers are read. */
+export function dependenciesFirst<Chunk extends ChunkImports>(targets: readonly Chunk[]): Chunk[] {
+    const byFileName = new Map<string, Chunk>(targets.map((chunk) => [chunk.fileName, chunk]));
+    const ordered: Chunk[] = [];
+    const done = new Set<string>();
+    const visiting = new Set<string>();
+
+    const visit = (chunk: Chunk | undefined): void => {
         if (!chunk || done.has(chunk.fileName)) return;
 
         // Rolldown can emit chunks that import each other.
