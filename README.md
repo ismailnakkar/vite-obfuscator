@@ -9,7 +9,7 @@ build fails when code you protect would ship readable.
 npm i -D @ismailnakkar/vite-obfuscator javascript-obfuscator
 ```
 
-Needs Node 20.19+ or 22.12+, Vite 8 and `javascript-obfuscator` 5.8.1+ (a peer).
+Needs Node 20.19+ or 22.12+, Vite 8 and `javascript-obfuscator` (a peer).
 
 ## Use
 
